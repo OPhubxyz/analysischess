@@ -1,18 +1,16 @@
 package com.example.chessreader
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.PixelFormat
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
@@ -20,12 +18,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
-    private var overlayView: TextView? = null
-    private lateinit var windowManager: WindowManager
+    private lateinit var projectionManager: MediaProjectionManager
+
+    private val screenCaptureLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val intent = Intent(this, OverlayService::class.java).apply {
+                putExtra("RESULT_CODE", result.resultCode)
+                putExtra("DATA", result.data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
         setContent {
             Column(
@@ -34,11 +44,15 @@ class MainActivity : ComponentActivity() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Button(onClick = { requestOverlayPermission() }) {
-                    Text("1. Cấp quyền nổi trên app khác")
+                    Text("1. Cap quyen noi tren app khac")
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { showOverlay("Gợi ý: e2 → e4") }) {
-                    Text("2. Bật cửa sổ nổi")
+                Button(onClick = { requestScreenCapture() }) {
+                    Text("2. Cap quyen chup man hinh & bat")
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = { stopService(Intent(this, OverlayService::class.java)) }) {
+                    Text("3. Tat cua so noi")
                 }
             }
         }
@@ -54,31 +68,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showOverlay(text: String) {
-        if (!Settings.canDrawOverlays(this) || overlayView != null) return
-
-        overlayView = TextView(this).apply {
-            this.text = text
-            setBackgroundColor(Color.parseColor("#CC000000"))
-            setTextColor(Color.WHITE)
-            setPadding(32, 16, 32, 16)
-        }
-
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else WindowManager.LayoutParams.TYPE_PHONE
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 100
-        }
-
-        windowManager.addView(overlayView, params)
+    private fun requestScreenCapture() {
+        if (!Settings.canDrawOverlays(this)) return
+        screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
     }
 }
