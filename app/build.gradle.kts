@@ -1,4 +1,5 @@
 import java.io.FileOutputStream
+import java.net.URI
 
 plugins {
     id("com.android.application")
@@ -106,7 +107,7 @@ tasks.register("downloadStockfish19") {
             if (!archiveFile.exists() || archiveFile.length() < 10_000_000L) {
                 val url = "$baseUrl/$archiveName"
                 println("Downloading Stockfish 19 ($abi) from $url ...")
-                java.net.URI.create(url).toURL().openStream().use { input ->
+                URI.create(url).toURL().openStream().use { input ->
                     FileOutputStream(archiveFile).use { output ->
                         input.copyTo(output)
                     }

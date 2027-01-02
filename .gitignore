@@ -15,9 +15,10 @@ captures/
 .idea/
 local.properties
 
-# Stockfish large native binaries (downloaded automatically via Gradle task)
+# Stockfish large native binaries (downloaded automatically via Gradle task or npm run setup)
 app/src/main/jniLibs/**/*.so
 .stockfish-cache/
+web-engine/bin/
 
 # OS files
 .DS_Store

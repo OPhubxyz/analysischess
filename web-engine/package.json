@@ -1,0 +1,13 @@
+{
+  "name": "mychess-stockfish-web",
+  "version": "1.0.0",
+  "description": "Web API & UI chạy Stockfish 19 cho ứng dụng Android Mychess",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup": "node setup-stockfish.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

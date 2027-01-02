@@ -52,6 +52,14 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_USE_AUTO_DETECT, true)
         set(value) = prefs.edit().putBoolean(KEY_USE_AUTO_DETECT, value).apply()
 
+    var useRemoteEngine: Boolean
+        get() = prefs.getBoolean(KEY_USE_REMOTE_ENGINE, true)
+        set(value) = prefs.edit().putBoolean(KEY_USE_REMOTE_ENGINE, value).apply()
+
+    var serverUrl: String
+        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
+        set(value) = prefs.edit().putString(KEY_SERVER_URL, value.trim().trimEnd('/')).apply()
+
     fun saveBoardRegion(region: BoardRegion) {
         prefs.edit()
             .putFloat(KEY_BOARD_LEFT, region.left)
@@ -72,6 +80,8 @@ class AppPrefs(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_SERVER_URL = "http://192.168.1.100:3000"
+
         private const val KEY_DEPTH = "depth"
         private const val KEY_MOVETIME_MS = "movetime_ms"
         private const val KEY_MULTIPV = "multipv"
@@ -82,6 +92,8 @@ class AppPrefs(context: Context) {
         private const val KEY_AUTO_ANALYZE = "auto_analyze"
         private const val KEY_SHOW_ARROWS = "show_arrows"
         private const val KEY_USE_AUTO_DETECT = "use_auto_detect"
+        private const val KEY_USE_REMOTE_ENGINE = "use_remote_engine"
+        private const val KEY_SERVER_URL = "server_url"
         private const val KEY_BOARD_LEFT = "board_left"
         private const val KEY_BOARD_TOP = "board_top"
         private const val KEY_BOARD_SIZE = "board_size"

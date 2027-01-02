@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mychess • Stockfish 19 Web Engine</title>
+  <style>
+    :root { --bg:#0b1220; --card:#141e30; --stroke:#26334d; --accent:#10b981; --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p { margin: 0; color: var(--muted); font-size: 13px; }
+    label { display: block; margin: 12px 0 6px; font-size: 13px; color: var(--muted); }
+    input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--stroke); background: #0f172a; color: var(--text); font-family: monospace; }
+    .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    button { margin-top: 14px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: #052e16; font-weight: 700; font-size: 14px; cursor: pointer; }
+    pre { margin: 12px 0 0; padding: 12px; border-radius: 10px; background: #0f172a; border: 1px solid var(--stroke); color: #a7f3d0; overflow-x: auto; font-size: 12px; }
+    .badge { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 999px; font-size: 12px; background: #064e3b; color: #6ee7b7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Mychess • Stockfish 19 Web Engine</h1>
+      <p>API phân tích cờ vua cho ứng dụng Android Mychess (<code>POST /analyze</code>).</p>
+      <div id="status" class="badge">Đang kiểm tra engine...</div>
+    </div>
+
+    <div class="card">
+      <label>FEN bàn cờ</label>
+      <input id="fen" value="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" />
+      <div class="row">
+        <div>
+          <label>Depth</label>
+          <input id="depth" type="number" value="16" min="1" max="26" />
+        </div>
+        <div>
+          <label>Move time (ms)</label>
+          <input id="movetime" type="number" value="1500" min="200" max="10000" />
+        </div>
+        <div>
+          <label>MultiPV</label>
+          <input id="multiPv" type="number" value="2" min="1" max="5" />
+        </div>
+      </div>
+      <button id="btn">Phân tích với Stockfish 19</button>
+      <pre id="out">Chưa có kết quả.</pre>
+    </div>
+  </div>
+  <script>
+    fetch('/health').then(r => r.json()).then(d => {
+      document.getElementById('status').textContent = d.ok ? `Sẵn sàng: ${d.engine}` : 'Chưa cài binary Stockfish 19';
+    }).catch(() => {
+      document.getElementById('status').textContent = 'Không kết nối được server';
+    });
+
+    document.getElementById('btn').onclick = async () => {
+      const out = document.getElementById('out');
+      out.textContent = 'Đang tính...';
+      try {
+        const res = await fetch('/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fen: document.getElementById('fen').value.trim(),
+            depth: Number(document.getElementById('depth').value),
+            movetime: Number(document.getElementById('movetime').value),
+            multiPv: Number(document.getElementById('multiPv').value),
+          }),
+        });
+        const data = await res.json();
+        out.textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = 'Lỗi: ' + err.message;
+      }
+    };
+  </script>
+</body>
+</html>

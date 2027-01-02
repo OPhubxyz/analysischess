@@ -1,4 +1,4 @@
-name: Build Mychess APK (Stockfish 19)
+name: Build Mychess APK
 
 on:
   push:
@@ -28,9 +28,6 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Download Stockfish 19 (Android arm64-v8a)
-        run: gradle downloadStockfish19
 
       - name: Run unit tests
         run: gradle testDebugUnitTest

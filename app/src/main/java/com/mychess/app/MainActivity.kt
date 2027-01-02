@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.mychess.app.databinding.ActivityMainBinding
+import com.mychess.app.engine.RemoteStockfishClient
 import com.mychess.app.engine.StockfishEngine
 import com.mychess.app.overlay.OverlayService
 import com.mychess.app.util.AppPrefs
@@ -27,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: AppPrefs
     private lateinit var previewEngine: StockfishEngine
+    private val remoteClient = RemoteStockfishClient()
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -93,6 +95,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        binding.switchRemoteEngine.setOnCheckedChangeListener { _, checked ->
+            prefs.useRemoteEngine = checked
+            updateRemoteInputVisibility()
+            updateStatusCards()
+        }
+
+        binding.btnCheckServer.setOnClickListener {
+            val url = binding.etServerUrl.text?.toString()?.trim().orEmpty()
+            prefs.serverUrl = url
+            checkRemoteStatus()
+        }
+
         binding.btnGrantOverlay.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 val intent = Intent(
@@ -110,6 +124,11 @@ class MainActivity : AppCompatActivity() {
                 stopService(Intent(this, OverlayService::class.java))
                 binding.root.postDelayed({ updateStatusCards() }, 250)
                 return@setOnClickListener
+            }
+
+            if (prefs.useRemoteEngine) {
+                val url = binding.etServerUrl.text?.toString()?.trim().orEmpty()
+                if (url.isNotBlank()) prefs.serverUrl = url
             }
 
             if (!Settings.canDrawOverlays(this)) {
@@ -175,6 +194,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSettingsIntoUi() {
+        binding.switchRemoteEngine.isChecked = prefs.useRemoteEngine
+        binding.etServerUrl.setText(prefs.serverUrl)
+        updateRemoteInputVisibility()
+
         binding.sliderDepth.value = prefs.depth.toFloat()
         binding.tvDepthValue.text = "Độ sâu: ${prefs.depth}"
 
@@ -192,15 +215,41 @@ class MainActivity : AppCompatActivity() {
         binding.switchWhiteToMove.isChecked = prefs.whiteToMove
     }
 
-    private fun updateStatusCards() {
-        val engineAvail = previewEngine.checkAvailability()
-        binding.tvEngineStatus.text = engineAvail.message
-        binding.tvEngineStatus.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (engineAvail.available) R.color.accent_emerald else R.color.status_warn
+    private fun updateRemoteInputVisibility() {
+        val visible = if (prefs.useRemoteEngine) android.view.View.VISIBLE else android.view.View.GONE
+        binding.layoutServerUrl.visibility = visible
+        binding.btnCheckServer.visibility = visible
+    }
+
+    private fun checkRemoteStatus() {
+        binding.tvEngineStatus.text = "Đang kiểm tra kết nối tới ${prefs.serverUrl}..."
+        binding.tvEngineStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        lifecycleScope.launch {
+            val health = remoteClient.checkHealth(prefs.serverUrl)
+            binding.tvEngineStatus.text = health.message
+            binding.tvEngineStatus.setTextColor(
+                ContextCompat.getColor(
+                    this@MainActivity,
+                    if (health.ok) R.color.accent_emerald else R.color.status_warn
+                )
             )
-        )
+        }
+    }
+
+    private fun updateStatusCards() {
+        if (prefs.useRemoteEngine) {
+            binding.tvEngineStatus.text = "Chế độ Web API: ${prefs.serverUrl}"
+            binding.tvEngineStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_sky))
+        } else {
+            val engineAvail = previewEngine.checkAvailability()
+            binding.tvEngineStatus.text = engineAvail.message
+            binding.tvEngineStatus.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (engineAvail.available) R.color.accent_emerald else R.color.status_warn
+                )
+            )
+        }
 
         val overlayGranted = Settings.canDrawOverlays(this)
         binding.tvOverlayPermStatus.text =
@@ -224,25 +273,41 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (prefs.useRemoteEngine) {
+            val url = binding.etServerUrl.text?.toString()?.trim().orEmpty()
+            if (url.isNotBlank()) prefs.serverUrl = url
+        }
+
         binding.miniBoard.setState(fen, null, prefs.isFlipped)
-        binding.tvPreviewResult.text = "Đang phân tích bằng Stockfish 19..."
+        binding.tvPreviewResult.text =
+            if (prefs.useRemoteEngine) "Đang gửi FEN lên Web Stockfish 19..." else "Đang phân tích bằng Stockfish 19..."
 
         lifecycleScope.launch {
-            val result = previewEngine.analyze(
-                fen = fen,
-                depth = prefs.depth,
-                moveTimeMs = prefs.moveTimeMs,
-                multiPv = prefs.multiPv,
-                threads = prefs.threads,
-                hashMb = prefs.hashMb,
-                onUpdate = { update ->
-                    runOnUiThread {
-                        binding.tvPreviewResult.text =
-                            "${update.engineName} • ${update.scoreText} • ${update.bestMove?.display ?: "—"} (d${update.depth})"
-                        binding.miniBoard.setState(fen, update.bestMove, prefs.isFlipped)
+            val result = if (prefs.useRemoteEngine) {
+                remoteClient.analyze(
+                    baseUrl = prefs.serverUrl,
+                    fen = fen,
+                    depth = prefs.depth,
+                    moveTimeMs = prefs.moveTimeMs,
+                    multiPv = prefs.multiPv
+                )
+            } else {
+                previewEngine.analyze(
+                    fen = fen,
+                    depth = prefs.depth,
+                    moveTimeMs = prefs.moveTimeMs,
+                    multiPv = prefs.multiPv,
+                    threads = prefs.threads,
+                    hashMb = prefs.hashMb,
+                    onUpdate = { update ->
+                        runOnUiThread {
+                            binding.tvPreviewResult.text =
+                                "${update.engineName} • ${update.scoreText} • ${update.bestMove?.display ?: "—"} (d${update.depth})"
+                            binding.miniBoard.setState(fen, update.bestMove, prefs.isFlipped)
+                        }
                     }
-                }
-            )
+                )
+            }
 
             result.onSuccess { res ->
                 binding.tvPreviewResult.text = buildString {
@@ -251,7 +316,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 binding.miniBoard.setState(fen, res.bestMove, prefs.isFlipped)
             }.onFailure { err ->
-                binding.tvPreviewResult.text = "Không thể chạy Stockfish 19: ${err.message}"
+                binding.tvPreviewResult.text = "Không thể phân tích: ${err.message}"
             }
         }
     }

@@ -28,6 +28,7 @@ import com.google.android.material.button.MaterialButton
 import com.mychess.app.MainActivity
 import com.mychess.app.R
 import com.mychess.app.capture.ScreenCaptureManager
+import com.mychess.app.engine.RemoteStockfishClient
 import com.mychess.app.engine.StockfishEngine
 import com.mychess.app.model.AnalysisResult
 import com.mychess.app.model.BoardRegion
@@ -57,6 +58,7 @@ class OverlayService : Service() {
     private lateinit var captureManager: ScreenCaptureManager
     private lateinit var boardDetector: BoardDetector
     private lateinit var engine: StockfishEngine
+    private val remoteClient = RemoteStockfishClient()
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -144,19 +146,26 @@ class OverlayService : Service() {
                 setupOverlayWindows()
                 isRunning = true
 
-                // Warm up Stockfish 19 in background
+                // Check Web Engine or warm up local Stockfish 19
                 serviceScope.launch {
-                    val avail = engine.checkAvailability()
-                    if (!avail.available) {
-                        tvStatus?.text = "Chưa có SF19"
-                        tvMeta?.text = "Thiếu libstockfish.so"
+                    if (prefs.useRemoteEngine) {
+                        tvStatus?.text = "Đang kết nối Web SF19..."
+                        val health = remoteClient.checkHealth(prefs.serverUrl)
+                        tvStatus?.text = if (health.ok) "Web: ${health.engineName}" else "Web chưa sẵn sàng"
+                        tvMeta?.text = if (health.ok) "Sẵn sàng phân tích" else "Kiểm tra URL"
                     } else {
-                        tvStatus?.text = "Đang khởi động SF19..."
-                        val res = engine.start(prefs.threads, prefs.hashMb, prefs.multiPv)
-                        if (res.isSuccess) {
-                            tvStatus?.text = "${res.getOrNull()} sẵn sàng"
+                        val avail = engine.checkAvailability()
+                        if (!avail.available) {
+                            tvStatus?.text = "Chưa có SF19"
+                            tvMeta?.text = "Thiếu libstockfish.so"
                         } else {
-                            tvStatus?.text = "Lỗi khởi động engine"
+                            tvStatus?.text = "Đang khởi động SF19..."
+                            val res = engine.start(prefs.threads, prefs.hashMb, prefs.multiPv)
+                            if (res.isSuccess) {
+                                tvStatus?.text = "${res.getOrNull()} sẵn sàng"
+                            } else {
+                                tvStatus?.text = "Lỗi khởi động engine"
+                            }
                         }
                     }
                 }
@@ -461,20 +470,30 @@ class OverlayService : Service() {
                 return@launch
             }
 
-            tvStatus?.text = "Stockfish 19 đang tính..."
-            val result = engine.analyze(
-                fen = detection.fen,
-                depth = prefs.depth,
-                moveTimeMs = prefs.moveTimeMs,
-                multiPv = prefs.multiPv,
-                threads = prefs.threads,
-                hashMb = prefs.hashMb,
-                onUpdate = { update ->
-                    serviceScope.launch {
-                        renderAnalysis(detection.region, update)
+            tvStatus?.text = if (prefs.useRemoteEngine) "Đang gửi lên Web SF19..." else "Stockfish 19 đang tính..."
+            val result = if (prefs.useRemoteEngine) {
+                remoteClient.analyze(
+                    baseUrl = prefs.serverUrl,
+                    fen = detection.fen,
+                    depth = prefs.depth,
+                    moveTimeMs = prefs.moveTimeMs,
+                    multiPv = prefs.multiPv
+                )
+            } else {
+                engine.analyze(
+                    fen = detection.fen,
+                    depth = prefs.depth,
+                    moveTimeMs = prefs.moveTimeMs,
+                    multiPv = prefs.multiPv,
+                    threads = prefs.threads,
+                    hashMb = prefs.hashMb,
+                    onUpdate = { update ->
+                        serviceScope.launch {
+                            renderAnalysis(detection.region, update)
+                        }
                     }
-                }
-            )
+                )
+            }
 
             result.onSuccess { finalResult ->
                 renderAnalysis(detection.region, finalResult)
