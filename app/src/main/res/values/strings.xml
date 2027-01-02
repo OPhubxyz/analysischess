@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mychess</string>
+    <string name="subtitle">Phân tích cờ vua bằng Stockfish 19</string>
+</resources>

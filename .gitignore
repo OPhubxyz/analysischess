@@ -1,0 +1,24 @@
+# Gradle & build artifacts
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.dex
+*.class
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+local.properties
+
+# Stockfish large native binaries (downloaded automatically via Gradle task)
+app/src/main/jniLibs/**/*.so
+.stockfish-cache/
+
+# OS files
+.DS_Store
+Thumbs.db
